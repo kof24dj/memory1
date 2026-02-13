@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>極限記憶力挑戰 - 三連鎖地獄版</title>
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --accent-color: #e74c3c; /* 改為紅色系代表更高難度 */
+            --bg-color: #1a1a1a;
+            --card-bg: #2d2d2d;
+            --text-color: #f0f0f0;
+        }
+
+        body {
+            font-family: '微軟正黑體', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 { margin-bottom: 10px; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+
+        #game-info {
+            font-size: 1.4rem;
+            margin-bottom: 20px;
+            height: 40px;
+            font-weight: bold;
+            color: #ccc;
+            text-align: center;
+        }
+
+        #game-board {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-width: 360px; /* 稍微加寬 */
+            min-height: 380px;
+            border: 1px solid #444;
+            flex-direction: column;
+        }
+
+        .grid {
+            display: grid;
+            gap: 10px;
+            grid-template-columns: repeat(3, 1fr); /* 固定 3x3 */
+            animation: fadeIn 0.5s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .game-img {
+            width: 100px; /* 圖片稍微放大 */
+            height: 100px;
+            object-fit: contain;
+            border-radius: 8px;
+            cursor: pointer;
+            border: 2px solid #555;
+            transition: transform 0.1s, border-color 0.2s;
+            background-color: white;
+        }
+
+        .game-img:hover {
+            border-color: var(--accent-color);
+            z-index: 10;
+            transform: scale(1.05);
+        }
+
+        .game-img:active {
+            transform: scale(0.95);
+        }
+
+        /* 目標圖片顯示階段 */
+        .target-display {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            animation: slideIn 0.5s ease-out;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .target-img {
+            width: 200px;
+            height: 200px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            margin-bottom: 20px;
+            border: 4px solid var(--accent-color);
+            background-color: white;
+        }
+
+        /* 計時條 */
+        .timer-bar {
+            width: 220px;
+            height: 8px;
+            background-color: #555;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        .timer-progress {
+            height: 100%;
+            background-color: var(--accent-color);
+            width: 100%;
+        }
+
+        button {
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(231, 76, 60, 0.4);
+            transition: transform 0.2s, background 0.2s;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background-color: #c0392b;
+            transform: translateY(-2px);
+        }
+
+        .message { text-align: center; }
+        .win { color: #2ecc71; font-size: 2rem; margin-bottom: 10px; }
+        .lose { color: #e74c3c; font-size: 2rem; margin-bottom: 10px; }
+        
+        .phase-indicator {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        .dot {
+            width: 12px;
+            height: 12px;
+            background-color: #555;
+            border-radius: 50%;
+        }
+        .dot.active { background-color: var(--accent-color); box-shadow: 0 0 10px var(--accent-color); }
+        .dot.done { background-color: #2ecc71; }
+
+    </style>
+</head>
+<body>
+
+    <h1>極限記憶力 - 三連鎖</h1>
+    <div id="game-info">準備開始挑戰</div>
+    
+    <div id="game-board">
+        <div style="padding: 20px; text-align: center;">
+            <p>規則說明：</p>
+            <ul style="text-align: left; color: #aaa; margin-bottom: 30px;">
+                <li>連續記憶 3 張圖片，每張出現 5 秒。</li>
+                <li>記憶結束後，依序從混淆圖中找出這 3 張圖。</li>
+                <li>9 張圖裡只有 1 張是真的，錯一次即失敗。</li>
+            </ul>
+            <button onclick="initGame()">開始地獄挑戰</button>
+        </div>
+    </div>
+
+    <canvas id="generatorCanvas" width="300" height="300" style="display:none;"></canvas>
+
+    <script>
+        // 遊戲設定
+        const TOTAL_ROUNDS = 3;
+        const GRID_SIZE = 3; // 3x3 = 9 張圖
+        const MEMORY_TIME = 5; // 記憶時間 5 秒
+        const SHAPE_COMPLEXITY = 5; // 圖形數量，越高越亂
+
+        // 遊戲狀態
+        let gameRoundsData = []; // 存放三輪的所有圖片數據
+        let currentRoundIndex = 0; // 目前進行到第幾輪 (0, 1, 2)
+        let timerInterval;
+
+        const board = document.getElementById('game-board');
+        const info = document.getElementById('game-info');
+        const canvas = document.getElementById('generatorCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // --- 圖片生成核心邏輯 (保持原本的高難度風格) ---
+        function generateSimilarImages(count, shapeCount) {
+            const images = [];
+            const baseHue = Math.floor(Math.random() * 360);
+            const bgColor = `hsl(${baseHue}, 20%, 90%)`; 
+
+            // 預先生成一組「基礎形狀參數」
+            const baseShapes = [];
+            for(let i=0; i<shapeCount; i++) {
+                baseShapes.push({
+                    type: Math.random() > 0.5 ? 'circle' : 'rect',
+                    color: `hsl(${(baseHue + 180 + Math.random()*60)%360}, 80%, 50%)`,
+                    size: 30 + Math.random() * 40,
+                    // 增加一點旋轉變數
+                    rotation: Math.random() * Math.PI
+                });
+            }
+
+            for (let i = 0; i < count; i++) {
+                ctx.fillStyle = bgColor;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // 干擾線條
+                ctx.strokeStyle = "rgba(0,0,0,0.05)";
+                ctx.lineWidth = 2;
+                for(let k=0; k<8; k++) { // 增加干擾線
+                    ctx.beginPath();
+                    ctx.moveTo(Math.random()*300, Math.random()*300);
+                    ctx.lineTo(Math.random()*300, Math.random()*300);
+                    ctx.stroke();
+                }
+
+                // 繪製形狀
+                baseShapes.forEach(shape => {
+                    ctx.save();
+                    ctx.fillStyle = shape.color;
+                    
+                    // 位置隨機，造成「似是而非」的效果
+                    const x = Math.random() * (canvas.width - shape.size);
+                    const y = Math.random() * (canvas.height - shape.size);
+                    
+                    // 隨機微調一點點顏色
+                    // ctx.filter = `hue-rotate(${Math.random() * 10 - 5}deg)`;
+
+                    ctx.translate(x + shape.size/2, y + shape.size/2);
+                    // 每個物件隨機旋轉，增加難度
+                    ctx.rotate(Math.random() * 6.28); 
+                    
+                    ctx.beginPath();
+                    if (shape.type === 'circle') {
+                        ctx.arc(0, 0, shape.size/2, 0, Math.PI * 2);
+                    } else {
+                        ctx.fillRect(-shape.size/2, -shape.size/2, shape.size, shape.size);
+                    }
+                    ctx.fill();
+                    ctx.restore();
+                });
+
+                images.push(canvas.toDataURL('image/png'));
+            }
+            return images;
+        }
+
+        // --- 遊戲流程控制 ---
+
+        function initGame() {
+            gameRoundsData = [];
+            currentRoundIndex = 0;
+            info.textContent = "生成謎題中...";
+
+            // 預先生成所有關卡的數據
+            // 這樣確保回憶階段的干擾圖是「當時」生成的那些，風格一致
+            setTimeout(() => {
+                for (let i = 0; i < TOTAL_ROUNDS; i++) {
+                    const totalImages = GRID_SIZE * GRID_SIZE;
+                    // 生成一批相似圖片
+                    const pool = generateSimilarImages(totalImages, SHAPE_COMPLEXITY);
+                    // 選一張當目標
+                    const targetIndex = Math.floor(Math.random() * totalImages);
+                    const target = pool[targetIndex];
+                    
+                    gameRoundsData.push({
+                        target: target,
+                        pool: pool, // 整池圖片保留，回憶時打亂顯示
+                        id: i + 1
+                    });
+                }
+                startMemoryPhase(0);
+            }, 500); // 稍微延遲讓 UI 更新
+        }
+
+        // --- 記憶階段 (連續 3 張) ---
+        function startMemoryPhase(roundIdx) {
+            if (roundIdx >= TOTAL_ROUNDS) {
+                // 記憶階段結束，進入回憶階段
+                info.textContent = "記憶結束！準備作答...";
+                board.innerHTML = `<div class="message"><h2>🧠 記憶輸入完畢</h2><p>現在開始驗收成果</p></div>`;
+                setTimeout(() => {
+                    startRecallPhase(0);
+                }, 2000);
+                return;
+            }
+
+            const data = gameRoundsData[roundIdx];
+            info.textContent = `記憶階段：第 ${roundIdx + 1} / ${TOTAL_ROUNDS} 張圖`;
+
+            let dotsHtml = '';
+            for(let i=0; i<TOTAL_ROUNDS; i++) {
+                let cls = 'dot';
+                if(i === roundIdx) cls += ' active';
+                else if (i < roundIdx) cls += ' done';
+                dotsHtml += `<div class="${cls}"></div>`;
+            }
+
+            let timeLeft = MEMORY_TIME;
+            
+            board.innerHTML = `
+                <div class="phase-indicator">${dotsHtml}</div>
+                <div class="target-display">
+                    <img src="${data.target}" class="target-img" alt="Target">
+                    <div style="font-size: 1.5rem; color: #fff;">倒數 <span id="time-num">${timeLeft}</span></div>
+                    <div class="timer-bar">
+                        <div class="timer-progress" id="progress-bar"></div>
+                    </div>
+                </div>
+            `;
+
+            // 進度條動畫
+            const progressBar = document.getElementById('progress-bar');
+            setTimeout(() => {
+                if(progressBar) {
+                    progressBar.style.transition = `width ${MEMORY_TIME}s linear`;
+                    progressBar.style.width = '0%';
+                }
+            }, 50);
+
+            // 倒數計時
+            const timeNum = document.getElementById('time-num');
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                if(timeNum) timeNum.textContent = timeLeft;
+
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    // 下一張
+                    startMemoryPhase(roundIdx + 1);
+                }
+            }, 1000);
+        }
+
+        // --- 回憶階段 (連續 3 關) ---
+        function startRecallPhase(roundIdx) {
+            currentRoundIndex = roundIdx;
+            const data = gameRoundsData[roundIdx];
+            
+            info.textContent = `回憶階段：找出第 ${roundIdx + 1} 張圖`;
+
+            // 狀態指示燈
+            let dotsHtml = '';
+            for(let i=0; i<TOTAL_ROUNDS; i++) {
+                let cls = 'dot';
+                if(i === roundIdx) cls += ' active'; // 當前
+                else if (i < roundIdx) cls += ' done'; // 已完成
+                dotsHtml += `<div class="${cls}"></div>`;
+            }
+
+            // 打亂圖片順序
+            const shuffledPool = [...data.pool].sort(() => Math.random() - 0.5);
+
+            let gridHtml = `
+                <div class="phase-indicator">${dotsHtml}</div>
+                <div class="grid">`;
+            
+            shuffledPool.forEach(src => {
+                // 將點擊事件綁定到 currentRoundIndex，確保是對當前關卡作答
+                gridHtml += `<img src="${src}" class="game-img" onclick="checkAnswer(this.src)">`;
+            });
+            gridHtml += `</div>`;
+
+            board.innerHTML = gridHtml;
+        }
+
+        function checkAnswer(clickedSrc) {
+            const correctTarget = gameRoundsData[currentRoundIndex].target;
+
+            if (clickedSrc === correctTarget) {
+                // 答對
+                if (currentRoundIndex < TOTAL_ROUNDS - 1) {
+                    // 還有下一關
+                    board.innerHTML = `<div class="message"><h2 class="win">⭕ 正確！</h2><p>下一張...</p></div>`;
+                    setTimeout(() => {
+                        startRecallPhase(currentRoundIndex + 1);
+                    }, 800);
+                } else {
+                    // 全部通關
+                    gameVictory();
+                }
+            } else {
+                // 答錯
+                gameOver(correctTarget);
+            }
+        }
+
+        function gameVictory() {
+            info.textContent = "傳說達成！";
+            board.innerHTML = `
+                <div class="message">
+                    <h2 class="win">👑 記憶力神獸！ 👑</h2>
+                    <p>你成功記住並找出了所有圖片！</p>
+                    <button onclick="initGame()">再挑戰一次</button>
+                </div>
+            `;
+        }
+
+        function gameOver(correctImg) {
+            info.textContent = "挑戰失敗";
+            board.innerHTML = `
+                <div class="message">
+                    <h2 class="lose">❌ 記錯了...</h2>
+                    <p>你在第 ${currentRoundIndex + 1} 關失敗了。</p>
+                    <div style="margin-top:20px;">
+                        <p style="font-size:0.8rem; color:#aaa;">這張才是正解：</p>
+                        <img src="${correctImg}" style="width:120px; border:3px solid #2ecc71; border-radius:10px;">
+                    </div>
+                    <br>
+                    <button onclick="initGame()">重新開始</button>
+                </div>
+            `;
+        }
+
+    </script>
+</body>
+</html>
